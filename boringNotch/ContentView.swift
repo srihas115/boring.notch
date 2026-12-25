@@ -36,6 +36,24 @@ struct ContentView: View {
     @Default(.useMusicVisualizer) var useMusicVisualizer
 
     @Default(.showNotHumanFace) var showNotHumanFace
+    @Default(.menuBarCollisionBehavior) var menuBarCollisionBehavior
+
+    private var isMenuBarCollisionActive: Bool {
+        vm.notchState == .closed
+            && vm.menuBarCollisionDetected
+            && menuBarCollisionBehavior != .off
+            && (musicManager.isPlaying || !musicManager.isPlayerIdle)
+            && coordinator.musicLiveActivityEnabled
+            && !vm.hideOnClosed
+    }
+
+    private var shouldHideNowPlayingForMenuBar: Bool {
+        isMenuBarCollisionActive && menuBarCollisionBehavior == .hide
+    }
+
+    private var shouldMakeNowPlayingTransparentForMenuBar: Bool {
+        isMenuBarCollisionActive && menuBarCollisionBehavior == .transparent
+    }
 
     @Default(.hapticStrength) var hapticStrength
 
@@ -69,7 +87,7 @@ struct ContentView: View {
             chinWidth = 640
         } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
             && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle)
-            && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed
+            && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed && !shouldHideNowPlayingForMenuBar
         {
             chinWidth += (2 * max(0, vm.effectiveClosedNotchHeight - 12) + 20)
         } else if !coordinator.expandingView.show && vm.notchState == .closed
@@ -102,11 +120,11 @@ struct ContentView: View {
                         : cornerRadiusInsets.closed.bottom
                     )
                     .padding([.horizontal, .bottom], vm.notchState == .open ? 12 : 0)
-                    .background(.black)
+                    .background(.black.opacity(shouldMakeNowPlayingTransparentForMenuBar ? 0.2 : 1.0))
                     .clipShape(currentNotchShape)
                     .overlay(alignment: .top) {
                         Rectangle()
-                            .fill(.black)
+                            .fill(.black.opacity(shouldMakeNowPlayingTransparentForMenuBar ? 0.2 : 1.0))
                             .frame(height: 1)
                             .padding(.horizontal, topCornerRadius)
                     }
@@ -130,6 +148,7 @@ struct ContentView: View {
                             .animation(.smooth, value: gestureProgress)
                     }
                     .contentShape(Rectangle())
+                    .allowsHitTesting(!shouldMakeNowPlayingTransparentForMenuBar)
                     .onHover { hovering in
                         handleHover(hovering)
                     }
@@ -289,9 +308,10 @@ struct ContentView: View {
                       } else if coordinator.sneakPeek.show && Defaults[.inlineHUD] && (coordinator.sneakPeek.type != .music) && (coordinator.sneakPeek.type != .battery) && vm.notchState == .closed {
                           InlineHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value, icon: $coordinator.sneakPeek.icon, hoverAnimation: $isHovering, gestureProgress: $gestureProgress)
                               .transition(.opacity)
-                      } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music) && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle) && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed {
+                      } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music) && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle) && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed && !shouldHideNowPlayingForMenuBar {
                           MusicLiveActivity()
                               .frame(alignment: .center)
+                              .opacity(shouldMakeNowPlayingTransparentForMenuBar ? 0.18 : 1.0)
                       } else if !coordinator.expandingView.show && vm.notchState == .closed && (!musicManager.isPlaying && musicManager.isPlayerIdle) && Defaults[.showNotHumanFace] && !vm.hideOnClosed  {
                           BoringFaceAnimation()
                        } else if vm.notchState == .open {
@@ -325,7 +345,7 @@ struct ContentView: View {
                           }
                           // Old sneak peek music
                           else if coordinator.sneakPeek.type == .music {
-                              if vm.notchState == .closed && !vm.hideOnClosed && Defaults[.sneakPeekStyles] == .standard {
+                              if vm.notchState == .closed && !vm.hideOnClosed && !shouldHideNowPlayingForMenuBar && Defaults[.sneakPeekStyles] == .standard {
                                   HStack(alignment: .center) {
                                       Image(systemName: "music.note")
                                       GeometryReader { geo in
@@ -334,12 +354,13 @@ struct ContentView: View {
                                   }
                                   .foregroundStyle(.gray)
                                   .padding(.bottom, 10)
+                                  .opacity(shouldMakeNowPlayingTransparentForMenuBar ? 0.18 : 1.0)
                               }
                           }
                       }
                   }
               }
-              .conditionalModifier((coordinator.sneakPeek.show && (coordinator.sneakPeek.type == .music) && vm.notchState == .closed && !vm.hideOnClosed && Defaults[.sneakPeekStyles] == .standard) || (coordinator.sneakPeek.show && (coordinator.sneakPeek.type != .music) && (vm.notchState == .closed))) { view in
+              .conditionalModifier((coordinator.sneakPeek.show && (coordinator.sneakPeek.type == .music) && vm.notchState == .closed && !vm.hideOnClosed && !shouldHideNowPlayingForMenuBar && Defaults[.sneakPeekStyles] == .standard) || (coordinator.sneakPeek.show && (coordinator.sneakPeek.type != .music) && (vm.notchState == .closed))) { view in
                   view
                       .fixedSize()
               }

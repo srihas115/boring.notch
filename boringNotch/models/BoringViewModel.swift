@@ -12,6 +12,7 @@ import SwiftUI
 class BoringViewModel: NSObject, ObservableObject {
     @ObservedObject var coordinator = BoringViewCoordinator.shared
     @ObservedObject var detector = FullscreenMediaDetector.shared
+    @ObservedObject var menuBarCollisionDetector = MenuBarCollisionDetector.shared
 
     let animationLibrary: BoringAnimations = .init()
     let animation: Animation?
@@ -27,6 +28,7 @@ class BoringViewModel: NSObject, ObservableObject {
     var cancellables: Set<AnyCancellable> = []
     
     @Published var hideOnClosed: Bool = true
+    @Published var menuBarCollisionDetected: Bool = false
 
     @Published var edgeAutoOpenActive: Bool = false
     @Published var isHoveringCalendar: Bool = false
@@ -67,6 +69,7 @@ class BoringViewModel: NSObject, ObservableObject {
             .store(in: &cancellables)
         
         setupDetectorObserver()
+        setupMenuBarCollisionObserver()
     }
     
     private func setupDetectorObserver() {
@@ -97,6 +100,34 @@ class BoringViewModel: NSObject, ObservableObject {
             .sink { [weak self] shouldHide in
                 withAnimation(.smooth) {
                     self?.hideOnClosed = shouldHide
+                }
+            }
+            .store(in: &cancellables)
+    }
+
+    private func setupMenuBarCollisionObserver() {
+        let behaviorPublisher = Defaults
+            .publisher(.menuBarCollisionBehavior)
+            .map(\.newValue)
+            .map { $0 != .off }
+            .removeDuplicates()
+
+        let screenPublisher = $screenUUID
+            .compactMap { $0 }
+            .removeDuplicates()
+
+        let collisionPublisher = menuBarCollisionDetector.$collidingScreens
+            .removeDuplicates()
+
+        Publishers.CombineLatest3(screenPublisher, collisionPublisher, behaviorPublisher)
+            .map { screenUUID, collidingScreens, enabled in
+                enabled && (collidingScreens[screenUUID] ?? false)
+            }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] isColliding in
+                withAnimation(.smooth) {
+                    self?.menuBarCollisionDetected = isColliding
                 }
             }
             .store(in: &cancellables)
