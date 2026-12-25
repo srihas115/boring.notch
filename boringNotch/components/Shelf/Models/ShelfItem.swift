@@ -146,8 +146,8 @@ struct ShelfItem: Identifiable, Codable, Equatable, Sendable {
         
         let url = context.url
         
-        // Handle temporary files
-        if isTemporary {
+        // Handle temporary files and legacy Caches/TemporaryDrop copies
+        if isTemporary || TemporaryFileStorageService.shared.isTemporaryDropURL(url) {
             TemporaryFileStorageService.shared.removeTemporaryFileIfNeeded(at: url)
             return
         }

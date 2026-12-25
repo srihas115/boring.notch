@@ -86,6 +86,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         cleanupDragDetectors()
         cleanupWindows()
         XPCHelperClient.shared.stopMonitoringAccessibilityAuthorization()
+        MainActor.assumeIsolated {
+            ShelfStateViewModel.shared.cleanupOrphanedTemporaryFiles()
+        }
     }
 
     @MainActor
@@ -280,6 +283,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Task { @MainActor in
+            ShelfStateViewModel.shared.cleanupOrphanedTemporaryFiles()
+        }
 
         NotificationCenter.default.addObserver(
             self,
