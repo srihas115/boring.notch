@@ -20,6 +20,7 @@ class MusicManager: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var controllerCancellables = Set<AnyCancellable>()
     private var debounceIdleTask: Task<Void, Never>?
+    private var trackCommandTask: Task<Void, Never>?
 
     // Helper to check if macOS has removed support for NowPlayingController
     public private(set) var isNowPlayingDeprecated: Bool = false
@@ -98,6 +99,7 @@ class MusicManager: ObservableObject {
     
     public func destroy() {
         debounceIdleTask?.cancel()
+        trackCommandTask?.cancel()
         cancellables.removeAll()
         controllerCancellables.removeAll()
         flipWorkItem?.cancel()
@@ -166,8 +168,10 @@ class MusicManager: ObservableObject {
     }
 
     private func setActiveController(_ controller: any MediaControllerProtocol) {
-        // Cancel any existing flip animation
+        // Cancel any existing flip animation or pending track command
         flipWorkItem?.cancel()
+        trackCommandTask?.cancel()
+        trackCommandTask = nil
 
         // Set new active controller
         activeController = controller
@@ -273,8 +277,9 @@ class MusicManager: ObservableObject {
 
         if state.bundleIdentifier != self.bundleIdentifier {
             self.bundleIdentifier = state.bundleIdentifier
-            // Update volume control support from active controller
+            // Update controller capability flags from active controller
             self.volumeControlSupported = activeController?.supportsVolumeControl ?? false
+            self.canFavoriteTrack = activeController?.supportsFavorite ?? false
         }
 
         if repeatModeChanged {
@@ -630,14 +635,23 @@ class MusicManager: ObservableObject {
     }
 
     func nextTrack() {
-        Task {
-            await activeController?.nextTrack()
+        enqueueTrackCommand { controller in
+            await controller.nextTrack()
         }
     }
 
     func previousTrack() {
-        Task {
-            await activeController?.previousTrack()
+        enqueueTrackCommand { controller in
+            await controller.previousTrack()
+        }
+    }
+
+    private func enqueueTrackCommand(_ operation: @escaping (any MediaControllerProtocol) async -> Void) {
+        guard let controller = activeController else { return }
+        let previousTask = trackCommandTask
+        trackCommandTask = Task {
+            await previousTask?.value
+            await operation(controller)
         }
     }
 

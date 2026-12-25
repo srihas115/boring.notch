@@ -251,16 +251,23 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         }
 
         
+        let resolvedBundleID = (
+            payload.parentApplicationBundleIdentifier ??
+            payload.bundleIdentifier ??
+            (diff ? self.playbackState.bundleIdentifier : "")
+        )
+        let bundleChanged = resolvedBundleID != self.playbackState.bundleIdentifier
+
         if let shuffleMode = payload.shuffleMode {
             newPlaybackState.isShuffled = shuffleMode != 1
-        } else if !diff {
+        } else if !diff && bundleChanged {
             newPlaybackState.isShuffled = false
         } else {
             newPlaybackState.isShuffled = self.playbackState.isShuffled
         }
         if let repeatModeValue = payload.repeatMode {
             newPlaybackState.repeatMode = RepeatMode(rawValue: repeatModeValue) ?? .off
-        } else if !diff {
+        } else if !diff && bundleChanged {
             newPlaybackState.repeatMode = .off
         } else {
             newPlaybackState.repeatMode = self.playbackState.repeatMode
@@ -285,11 +292,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
 
         newPlaybackState.playbackRate = payload.playbackRate ?? (diff ? self.playbackState.playbackRate : 1.0)
         newPlaybackState.isPlaying = payload.playing ?? (diff ? self.playbackState.isPlaying : false)
-        newPlaybackState.bundleIdentifier = (
-            payload.parentApplicationBundleIdentifier ??
-            payload.bundleIdentifier ??
-            (diff ? self.playbackState.bundleIdentifier : "")
-        )
+        newPlaybackState.bundleIdentifier = resolvedBundleID
         
         newPlaybackState.volume = payload.volume ?? (diff ? self.playbackState.volume : 0.5)
         
@@ -309,7 +312,30 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
              let script = """
              tell application "Music"
                  try
-                     return favorited of current track
+                     set fav to false
+                     try
+                         set fav to favorited of current track
+                     end try
+                     return {fav, shuffle enabled}
+                 on error
+                     return {false, false}
+                 end try
+             end tell
+             """
+             if let result = try? await AppleScriptHelper.execute(script) {
+                 var updated = self.playbackState
+                 updated.isFavorite = result.atIndex(1)?.booleanValue ?? false
+                 updated.isShuffled = result.atIndex(2)?.booleanValue ?? updated.isShuffled
+                 self.playbackState = updated
+             }
+         } else if bundleID == "com.spotify.client" {
+             let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client")
+             guard !runningApps.isEmpty else { return }
+             
+             let script = """
+             tell application "Spotify"
+                 try
+                     return shuffling
                  on error
                      return false
                  end try
@@ -317,7 +343,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
              """
              if let result = try? await AppleScriptHelper.execute(script) {
                  var updated = self.playbackState
-                 updated.isFavorite = result.booleanValue
+                 updated.isShuffled = result.booleanValue
                  self.playbackState = updated
              }
          }

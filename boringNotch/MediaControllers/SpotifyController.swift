@@ -32,7 +32,7 @@ class SpotifyController: MediaControllerProtocol {
     private var notificationTask: Task<Void, Never>?
     
     // Constant for time between command and update
-    private let commandUpdateDelay: Duration = .milliseconds(25)
+    private let commandUpdateDelay: Duration = .milliseconds(150)
 
     private var lastArtworkURL: String?
     private var artworkFetchTask: Task<Void, Never>?
@@ -68,9 +68,7 @@ class SpotifyController: MediaControllerProtocol {
     func pause() async { await executeCommand("pause") }
     func togglePlay() async { await executeCommand("playpause") }
     func nextTrack() async { await executeCommand("next track") }
-    func previousTrack() async {
-        await executeAndRefresh("previous track")
-    }
+    func previousTrack() async { await executeCommand("previous track") }
     
     func seek(to time: Double) async {
         await executeAndRefresh("set player position to \(time)")
@@ -177,6 +175,14 @@ class SpotifyController: MediaControllerProtocol {
         let script = """
         tell application "Spotify"
             set isRunning to true
+            set shuffleState to false
+            set repeatState to false
+            set currentVolume to 50
+            try
+                set shuffleState to shuffling
+                set repeatState to repeating
+                set currentVolume to sound volume
+            end try
             try
                 set playerState to player state is playing
                 set currentTrackName to name of current track
@@ -184,13 +190,10 @@ class SpotifyController: MediaControllerProtocol {
                 set currentTrackAlbum to album of current track
                 set trackPosition to player position
                 set trackDuration to duration of current track
-                set shuffleState to shuffling
-                set repeatState to repeating
-                set currentVolume to sound volume
                 set artworkURL to artwork url of current track
                 return {playerState, currentTrackName, currentTrackArtist, currentTrackAlbum, trackPosition, trackDuration, shuffleState, repeatState, currentVolume, artworkURL}
             on error
-                return {false, "Unknown", "Unknown", "Unknown", 0, 0, false, false, 50, ""}
+                return {false, "Unknown", "Unknown", "Unknown", 0, 0, shuffleState, repeatState, currentVolume, ""}
             end try
         end tell
         """
