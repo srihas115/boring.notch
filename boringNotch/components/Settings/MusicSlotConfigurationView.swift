@@ -11,6 +11,7 @@ import UniformTypeIdentifiers
 
 struct MusicSlotConfigurationView: View {
     @Default(.musicControlSlots) private var musicControlSlots
+    @Default(.skipInterval) private var skipInterval
     @ObservedObject private var musicManager = MusicManager.shared
     @State private var draggedSlot: MusicControlButton?
 
@@ -130,7 +131,7 @@ struct MusicSlotConfigurationView: View {
                                         .frame(width: 44, height: 44)
 
                                     if control != .none {
-                                        Image(systemName: control.iconName)
+                                        Image(systemName: control.iconName(for: skipInterval))
                                             .font(.system(size: control.prefersLargeScale ? 18 : 15, weight: .medium))
                                             .foregroundStyle(control == .none ? Color.secondary : Color.primary)
                                             .frame(width: 28, height: 28)
@@ -149,7 +150,7 @@ struct MusicSlotConfigurationView: View {
                                     }
                                 }
 
-                                Text(control.label)
+                                Text(control.label(for: skipInterval))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .frame(width: 60)
@@ -214,7 +215,7 @@ struct MusicSlotConfigurationView: View {
                 .frame(width: 44, height: 44)
 
             if slot != .none {
-                Image(systemName: slot.iconName)
+                Image(systemName: slot.iconName(for: skipInterval))
                     .font(.system(size: slot.prefersLargeScale ? 18 : 15, weight: .medium))
                     .foregroundStyle(previewIconColor(for: slot))
                     .frame(width: 28, height: 28)

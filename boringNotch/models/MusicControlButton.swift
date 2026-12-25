@@ -44,6 +44,18 @@ enum MusicControlButton: String, CaseIterable, Identifiable, Codable, Defaults.S
         .goForward
     ]
 
+    static let supportedSkipSymbolIntervals: Set<Int> = [5, 10, 15, 30, 45, 60, 75, 90]
+
+    static func backwardIconName(for seconds: Int) -> String {
+        let clamped = max(1, seconds)
+        return supportedSkipSymbolIntervals.contains(clamped) ? "gobackward.\(clamped)" : "gobackward"
+    }
+
+    static func forwardIconName(for seconds: Int) -> String {
+        let clamped = max(1, seconds)
+        return supportedSkipSymbolIntervals.contains(clamped) ? "goforward.\(clamped)" : "goforward"
+    }
+
     var label: String {
         switch self {
         case .shuffle:
@@ -61,11 +73,23 @@ enum MusicControlButton: String, CaseIterable, Identifiable, Codable, Defaults.S
         case .favorite:
             return "Favorite"
         case .goBackward:
-            return "Backward 15s"
+            return "Backward \(max(1, Defaults[.skipInterval]))s"
         case .goForward:
-            return "Forward 15s"
+            return "Forward \(max(1, Defaults[.skipInterval]))s"
         case .none:
             return "Empty slot"
+        }
+    }
+
+    func label(for skipInterval: Int) -> String {
+        let interval = max(1, skipInterval)
+        switch self {
+        case .goBackward:
+            return "Backward \(interval)s"
+        case .goForward:
+            return "Forward \(interval)s"
+        default:
+            return label
         }
     }
 
@@ -86,11 +110,22 @@ enum MusicControlButton: String, CaseIterable, Identifiable, Codable, Defaults.S
         case .favorite:
             return "heart"
         case .goBackward:
-            return "gobackward.15"
+            return Self.backwardIconName(for: Defaults[.skipInterval])
         case .goForward:
-            return "goforward.15"
+            return Self.forwardIconName(for: Defaults[.skipInterval])
         case .none:
             return ""
+        }
+    }
+
+    func iconName(for skipInterval: Int) -> String {
+        switch self {
+        case .goBackward:
+            return Self.backwardIconName(for: skipInterval)
+        case .goForward:
+            return Self.forwardIconName(for: skipInterval)
+        default:
+            return iconName
         }
     }
 

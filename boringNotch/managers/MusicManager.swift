@@ -647,7 +647,9 @@ class MusicManager: ObservableObject {
         }
     }
     func skip(seconds: TimeInterval) {
-        let newPos = min(max(0, elapsedTime + seconds), songDuration)
+        let currentPos = estimatedPlaybackPosition()
+        let target = max(0, currentPos + seconds)
+        let newPos = songDuration > 0 ? min(target, songDuration) : target
         seek(to: newPos)
     }
     
