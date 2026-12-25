@@ -5,6 +5,73 @@
 
 import AppKit
 
+private func snappedBrightness(starting: Float, delta: Float, step: Float) -> Float {
+	let rawTarget = max(0, min(1, starting + delta))
+	guard step > 0 else { return rawTarget }
+	let snapped = (rawTarget / step).rounded() * step
+	return max(0, min(1, snapped))
+}
+
+@MainActor
+private final class RelativeBrightnessStepper {
+	private var pendingDelta: Float = 0
+	private var lastStepSize: Float = 0
+	private var task: Task<Void, Never>?
+
+	nonisolated init() {}
+
+	func step(
+		delta: Float,
+		shouldUseCached: @escaping () -> Bool,
+		cachedValue: @escaping () -> Float,
+		fetchCurrent: @escaping () async -> Float?,
+		applyValue: @escaping (Float) async -> Bool,
+		onApplied: @escaping (Float) -> Void,
+		onFailure: @escaping () -> Void,
+		onSneakPeek: @escaping (Float) -> Void
+	) {
+		pendingDelta += delta
+		if abs(delta) > 0 {
+			lastStepSize = abs(delta)
+		}
+		guard task == nil else { return }
+
+		task = Task { @MainActor [weak self] in
+			guard let self else { return }
+			defer { self.task = nil }
+
+			while self.pendingDelta != 0 {
+				let starting: Float
+				if shouldUseCached() {
+					starting = cachedValue()
+				} else {
+					starting = await fetchCurrent() ?? cachedValue()
+				}
+
+				let totalDelta = self.pendingDelta
+				self.pendingDelta = 0
+				let target = snappedBrightness(
+					starting: starting,
+					delta: totalDelta,
+					step: self.lastStepSize
+				)
+
+				let ok = await applyValue(target)
+				if ok {
+					onApplied(target)
+				} else {
+					onFailure()
+				}
+				onSneakPeek(target)
+			}
+		}
+	}
+
+	func resetPending() {
+		pendingDelta = 0
+	}
+}
+
 final class BrightnessManager: ObservableObject {
 	static let shared = BrightnessManager()
 
@@ -13,7 +80,9 @@ final class BrightnessManager: ObservableObject {
 	@Published private(set) var lastChangeAt: Date = .distantPast
 
 	private let visibleDuration: TimeInterval = 1.2
+	private let recentAdjustmentWindow: TimeInterval = 0.5
 	private let client = XPCHelperClient.shared
+	private let stepper = RelativeBrightnessStepper()
 
 	private init() { refresh() }
 
@@ -28,22 +97,24 @@ final class BrightnessManager: ObservableObject {
 	}
 
 	@MainActor func setRelative(delta: Float) {
-		Task { @MainActor in
-			let starting = await client.currentScreenBrightness() ?? rawBrightness
-			let target = max(0, min(1, starting + delta))
-			let ok = await client.setScreenBrightness(target)
-			if ok {
-				publish(brightness: target, touchDate: true)
-			} else {
-				refresh()
+		stepper.step(
+			delta: delta,
+			shouldUseCached: { Date().timeIntervalSince(self.lastChangeAt) < self.recentAdjustmentWindow },
+			cachedValue: { self.rawBrightness },
+			fetchCurrent: { await self.client.currentScreenBrightness() },
+			applyValue: { await self.client.setScreenBrightness($0) },
+			onApplied: { self.publish(brightness: $0, touchDate: true) },
+			onFailure: { self.refresh() },
+			onSneakPeek: { target in
+				BoringViewCoordinator.shared.toggleSneakPeek(status: true, type: .brightness, value: CGFloat(target))
 			}
-			BoringViewCoordinator.shared.toggleSneakPeek(status: true, type: .brightness, value: CGFloat(target))
-		}
+		)
 	}
 
 	func setAbsolute(value: Float) {
 		let clamped = max(0, min(1, value))
 		Task { @MainActor in
+			stepper.resetPending()
 			let ok = await client.setScreenBrightness(clamped)
 			if ok {
 				publish(brightness: clamped, touchDate: true)
@@ -74,7 +145,9 @@ final class KeyboardBacklightManager: ObservableObject {
 	@Published private(set) var lastChangeAt: Date = .distantPast
 
 	private let visibleDuration: TimeInterval = 1.2
+	private let recentAdjustmentWindow: TimeInterval = 0.5
 	private let client = XPCHelperClient.shared
+	private let stepper = RelativeBrightnessStepper()
 
 	private init() { refresh() }
 
@@ -89,26 +162,28 @@ final class KeyboardBacklightManager: ObservableObject {
 	}
 
 	@MainActor func setRelative(delta: Float) {
-		Task { @MainActor in
-			let starting = await client.currentKeyboardBrightness() ?? rawBrightness
-			let target = max(0, min(1, starting + delta))
-			let ok = await client.setKeyboardBrightness(target)
-			if ok {
-				publish(brightness: target, touchDate: true)
-			} else {
-				refresh()
+		stepper.step(
+			delta: delta,
+			shouldUseCached: { Date().timeIntervalSince(self.lastChangeAt) < self.recentAdjustmentWindow },
+			cachedValue: { self.rawBrightness },
+			fetchCurrent: { await self.client.currentKeyboardBrightness() },
+			applyValue: { await self.client.setKeyboardBrightness($0) },
+			onApplied: { self.publish(brightness: $0, touchDate: true) },
+			onFailure: { self.refresh() },
+			onSneakPeek: { target in
+				BoringViewCoordinator.shared.toggleSneakPeek(
+					status: true,
+					type: .backlight,
+					value: CGFloat(target)
+				)
 			}
-			BoringViewCoordinator.shared.toggleSneakPeek(
-				status: true,
-				type: .backlight,
-				value: CGFloat(target)
-			)
-		}
+		)
 	}
 
 	func setAbsolute(value: Float) {
 		let clamped = max(0, min(1, value))
 		Task { @MainActor in
+			stepper.resetPending()
 			let ok = await client.setKeyboardBrightness(clamped)
 			if ok {
 				publish(brightness: clamped, touchDate: true)
