@@ -11,6 +11,9 @@ import SwiftUI
 class AudioSpectrum: NSView {
     private var barLayers: [CAShapeLayer] = []
     private var barScales: [CGFloat] = []
+    private let barContainerLayer = CALayer()
+    private let baseWidth: CGFloat = 14
+    private let baseHeight: CGFloat = 12
     private var isPlaying: Bool = true
     private var animationTimer: Timer?
     
@@ -26,32 +29,55 @@ class AudioSpectrum: NSView {
         setupBars()
     }
 
+    override func layout() {
+        super.layout()
+        updateBarLayout()
+    }
+
     private func setupBars() {
         let barWidth: CGFloat = 2
         let barCount = 4
         let spacing: CGFloat = barWidth
-        let totalWidth = CGFloat(barCount) * (barWidth + spacing)
-        let totalHeight: CGFloat = 14
-        frame.size = CGSize(width: totalWidth, height: totalHeight)
+        frame.size = CGSize(width: baseWidth, height: baseHeight)
+
+        barContainerLayer.bounds = CGRect(x: 0, y: 0, width: baseWidth, height: baseHeight)
+        barContainerLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        layer?.addSublayer(barContainerLayer)
 
         for i in 0 ..< barCount {
             let xPosition = CGFloat(i) * (barWidth + spacing)
             let barLayer = CAShapeLayer()
-            barLayer.frame = CGRect(x: xPosition, y: 0, width: barWidth, height: totalHeight)
+            barLayer.frame = CGRect(x: xPosition, y: 0, width: barWidth, height: baseHeight)
             barLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-            barLayer.position = CGPoint(x: xPosition + barWidth / 2, y: totalHeight / 2)
+            barLayer.position = CGPoint(x: xPosition + barWidth / 2, y: baseHeight / 2)
             barLayer.fillColor = NSColor.white.cgColor
             barLayer.backgroundColor = NSColor.white.cgColor
             barLayer.allowsGroupOpacity = false
             barLayer.masksToBounds = true
-            let path = NSBezierPath(roundedRect: CGRect(x: 0, y: 0, width: barWidth, height: totalHeight),
+            let path = NSBezierPath(roundedRect: CGRect(x: 0, y: 0, width: barWidth, height: baseHeight),
                                     xRadius: barWidth / 2,
                                     yRadius: barWidth / 2)
             barLayer.path = path.cgPath
             barLayers.append(barLayer)
             barScales.append(0.35)
-            layer?.addSublayer(barLayer)
+            barContainerLayer.addSublayer(barLayer)
         }
+
+        updateBarLayout()
+    }
+
+    private func updateBarLayout() {
+        guard bounds.width > 0, bounds.height > 0 else {
+            barContainerLayer.isHidden = true
+            return
+        }
+        barContainerLayer.isHidden = false
+        let scale = min(bounds.width / baseWidth, bounds.height / baseHeight)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        barContainerLayer.transform = CATransform3DMakeScale(scale, scale, 1)
+        barContainerLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        CATransaction.commit()
     }
     
     private func startAnimating() {

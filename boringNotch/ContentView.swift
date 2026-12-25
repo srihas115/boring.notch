@@ -471,6 +471,7 @@ struct ContentView: View {
                             + -cornerRadiusInsets.closed.top
                 )
 
+            let visualizerSide = max(0, vm.effectiveClosedNotchHeight - 12)
             HStack {
                 if useMusicVisualizer {
                     Rectangle()
@@ -483,7 +484,10 @@ struct ContentView: View {
                         .matchedGeometryEffect(id: "spectrum", in: albumArtNamespace)
                         .mask {
                             AudioSpectrumView(isPlaying: $musicManager.isPlaying)
-                                .frame(width: 16, height: 12)
+                                .frame(
+                                    width: min(16, visualizerSide),
+                                    height: min(12, visualizerSide)
+                                )
                         }
                 } else {
                     LottieAnimationContainer()
@@ -496,10 +500,7 @@ struct ContentView: View {
                     vm.effectiveClosedNotchHeight - 12
                         + gestureProgress / 2
                 ),
-                height: max(
-                    0,
-                    vm.effectiveClosedNotchHeight - 12
-                ),
+                height: visualizerSide,
                 alignment: .center
             )
         }
