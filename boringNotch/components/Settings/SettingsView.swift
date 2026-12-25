@@ -147,6 +147,8 @@ struct GeneralSettings: View {
     @Default(.automaticallySwitchDisplay) var automaticallySwitchDisplay
     @Default(.enableGestures) var enableGestures
     @Default(.openNotchOnHover) var openNotchOnHover
+    @Default(.enableHaptics) var enableHaptics
+    @Default(.hapticStrength) var hapticStrength
     
 
     var body: some View {
@@ -326,6 +328,14 @@ struct GeneralSettings: View {
             }
             Defaults.Toggle(key: .enableHaptics) {
                     Text("Enable haptic feedback")
+            }
+            if enableHaptics {
+                Picker("Haptic feedback strength", selection: $hapticStrength) {
+                    ForEach(HapticStrength.allCases) { strength in
+                        Text(LocalizedStringKey(strength.rawValue)).tag(strength)
+                    }
+                }
+                .sensoryFeedback(hapticStrength.sensoryFeedback, trigger: hapticStrength)
             }
             Toggle("Remember last tab", isOn: $coordinator.openLastTabByDefault)
             if openNotchOnHover {

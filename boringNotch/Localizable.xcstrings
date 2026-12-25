@@ -10408,6 +10408,16 @@
         }
       }
     },
+    "Haptic feedback strength" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haptic feedback strength"
+          }
+        }
+      }
+    },
     "Hide all-day events" : {
       "localizations" : {
         "ar" : {
@@ -12005,6 +12015,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Layout Preview"
+          }
+        }
+      }
+    },
+    "Light" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light"
           }
         }
       }
@@ -20909,6 +20929,16 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "已停止"
+          }
+        }
+      }
+    },
+    "Strong" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strong"
           }
         }
       }
